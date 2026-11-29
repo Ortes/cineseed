@@ -128,6 +128,7 @@ class ApiClient {
 
   Future<void> start(String hash) => _dio.post('/api/torrents/$hash/start');
   Future<void> stop(String hash) => _dio.post('/api/torrents/$hash/stop');
+  Future<void> reload(String hash) => _dio.post('/api/torrents/$hash/reload');
   Future<void> remove(String hash) => _dio.post('/api/torrents/$hash/remove');
 
   /// The torrent's video files with per-file progress and S3 state. More than

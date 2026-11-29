@@ -375,7 +375,7 @@ String _contentTypeFor(String name) {
     return _json({'ok': true});
   });
 
-  // Control: start / stop / remove.
+  // Control: start / stop / reload / remove.
   r.post('/torrents/<hash>/<action>', (
     Request req,
     String hash,
@@ -390,6 +390,11 @@ String _contentTypeFor(String name) {
         await client.start(hash);
       case 'stop':
         await client.stop(hash);
+      // Stop + start: Transmission clears a torrent's error on start, and
+      // flags it again at once if its files are still unreadable.
+      case 'reload':
+        await client.stop(hash);
+        await client.start(hash);
       case 'remove':
         await client.remove(
           hash,

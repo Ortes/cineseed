@@ -206,9 +206,12 @@ class _TotalsBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var rateDown = 0, rateUp = 0, uploaded = 0, base = 0, failing = 0;
+    var rateDown = 0, rateUp = 0, uploaded = 0, base = 0;
+    final failing = [
+      for (final t in torrents)
+        if (t.error != 0) t.hashString,
+    ];
     for (final t in torrents) {
-      if (t.error != 0) failing++;
       rateDown += t.rateDownload;
       rateUp += t.rateUpload;
       uploaded += t.uploadedEver;
@@ -258,15 +261,58 @@ class _TotalsBar extends StatelessWidget {
           ),
           // Torrents Transmission flags with an error: likely not seeding,
           // even though they still read "Idle" or "Seeding".
-          if (failing > 0)
+          if (failing.isNotEmpty) ...[
             _Stat(
               icon: Icons.error_outline_rounded,
               label: 'Failing',
-              value: '$failing',
+              value: '${failing.length}',
               color: Theme.of(context).colorScheme.error,
             ),
+            _ReloadButton(hashes: failing, label: 'Reload all'),
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// Stops and restarts [hashes] in Transmission, which clears their error (it
+/// comes back at once if the files are still unreadable).
+class _ReloadButton extends HookConsumerWidget {
+  const _ReloadButton({required this.hashes, this.label = 'Reload'});
+  final List<String> hashes;
+  final String label;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final busy = useState(false);
+    return TextButton.icon(
+      style: TextButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontSize: 12),
+      ),
+      icon: busy.value
+          ? const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.refresh_rounded, size: 16),
+      label: Text(label),
+      onPressed: busy.value
+          ? null
+          : () async {
+              busy.value = true;
+              final api = ref.read(apiClientProvider);
+              try {
+                for (final h in hashes) {
+                  await api.reload(h);
+                }
+              } finally {
+                if (context.mounted) busy.value = false;
+                ref.invalidate(libraryProvider);
+              }
+            },
     );
   }
 }
@@ -520,14 +566,22 @@ class _TorrentTile extends ConsumerWidget {
                       _TorrentMetrics(torrent: t),
                       if (t.error != 0) ...[
                         const SizedBox(height: 4),
-                        Text(
-                          t.errorString.isEmpty
-                              ? 'Transmission error ${t.error}'
-                              : t.errorString,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                t.errorString.isEmpty
+                                    ? 'Transmission error ${t.error}'
+                                    : t.errorString,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _ReloadButton(hashes: [t.hashString]),
+                          ],
                         ),
                       ],
                     ],
