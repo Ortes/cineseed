@@ -11,7 +11,7 @@
 
 # Same version as CI (.github/workflows/ci.yml). Flutter is installed from its
 # git tag rather than a third-party image so the two can never drift.
-ARG FLUTTER_VERSION=3.47.3
+ARG FLUTTER_VERSION=3.50.1
 
 # ─── Stage 1: build (web + backend) ────────────────────────────────
 # Runs on the BUILD platform: the web output is arch-independent and the

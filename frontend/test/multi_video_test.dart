@@ -5,7 +5,7 @@ import 'package:cineseed/core/providers.dart';
 import 'package:cineseed/features/library/library_screen.dart';
 import 'package:cineseed/features/player/watch_screen.dart';
 import 'package:cineseed_shared/cineseed_shared.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:web/web.dart' as web;

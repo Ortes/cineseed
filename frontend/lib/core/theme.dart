@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Cineseed palette — extracted from the app icon.
 /// Deep cinematic purple background with magenta primary and cream accents.
