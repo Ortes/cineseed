@@ -189,6 +189,24 @@ class TransmissionClient implements TorrentClient {
   });
 
   @override
+  Future<void> reload(String hash) async {
+    await stop(hash);
+    // Transmission applies a stop on its next tick, and ignores a start on a
+    // torrent that is still running — which the stop then halts for good.
+    // So wait for the stop to land (status 0) before starting.
+    for (var i = 0; i < 20; i++) {
+      final args = await _call('torrent-get', {
+        'ids': [hash],
+        'fields': ['status'],
+      });
+      final torrents = args['torrents'] as List? ?? [];
+      if (torrents.isEmpty || (torrents.first as Map)['status'] == 0) break;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    await start(hash);
+  }
+
+  @override
   Future<void> remove(String hash, {bool deleteData = false}) =>
       _call('torrent-remove', {
         'ids': [hash],

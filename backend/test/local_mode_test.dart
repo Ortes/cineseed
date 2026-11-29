@@ -55,6 +55,8 @@ class _OneFile implements TorrentClient {
   @override
   Future<void> stop(String hash) async {}
   @override
+  Future<void> reload(String hash) async {}
+  @override
   Future<void> remove(String hash, {bool deleteData = false}) async {}
   @override
   Future<void> setLocation(String h, String l, {bool move = false}) =>

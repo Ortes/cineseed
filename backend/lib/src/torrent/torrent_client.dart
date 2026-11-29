@@ -53,6 +53,10 @@ abstract interface class TorrentClient {
   Future<TorrentPieces?> pieces(String hash);
   Future<void> start(String hash);
   Future<void> stop(String hash);
+
+  /// Stop, then start once the stop has taken effect: clears the torrent's
+  /// error (the client flags it again if its files are still unreadable).
+  Future<void> reload(String hash);
   Future<void> remove(String hash, {bool deleteData = false});
 
   /// Repoint the torrent at [location] without moving data (`move: false` tells

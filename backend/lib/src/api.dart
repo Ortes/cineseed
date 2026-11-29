@@ -390,11 +390,8 @@ String _contentTypeFor(String name) {
         await client.start(hash);
       case 'stop':
         await client.stop(hash);
-      // Stop + start: Transmission clears a torrent's error on start, and
-      // flags it again at once if its files are still unreadable.
       case 'reload':
-        await client.stop(hash);
-        await client.start(hash);
+        await client.reload(hash);
       case 'remove':
         await client.remove(
           hash,
