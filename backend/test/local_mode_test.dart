@@ -146,6 +146,14 @@ void main() {
     Future<Object?> json(String url) async =>
         jsonDecode(await (await get(url)).transform(utf8.decoder).join());
 
+    test('every response tells search engines not to index it', () async {
+      for (final url in ['$base/torrents', '$base/nope', '$base/../watch/x']) {
+        final res = await get(url);
+        await res.drain<void>();
+        expect(res.headers.value('x-robots-tag'), 'noindex, nofollow');
+      }
+    });
+
     test('who watched and downloaded what, behind the admin token', () async {
       for (final path in ['stream/h1', 'stream/h1', 'download/h1']) {
         final req = await http.getUrl(Uri.parse('$base/$path'));

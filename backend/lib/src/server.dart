@@ -212,6 +212,14 @@ Future<CineseedServer> startServer(
 
   final handler = const Pipeline()
       .addMiddleware(logRequests())
+      // Private site: keep every page, API response and media file out of
+      // search engines.
+      .addMiddleware(
+        createMiddleware(
+          responseHandler: (res) =>
+              res.change(headers: {'x-robots-tag': 'noindex, nofollow'}),
+        ),
+      )
       .addMiddleware(
         corsHeaders(
           headers: {
