@@ -125,7 +125,9 @@ void main() {
       if (r.exitCode != 0) fail('ffmpeg: ${r.stderr}');
       client = _OneFile(dir.path, mkv.lengthSync());
       server = await startServer(
-        Config.fromEnv(_env({'ADMIN_TOKEN': 'secret'})),
+        Config.fromEnv(
+          _env({'ADMIN_TOKEN': 'secret', 'ASK_WHO_SENT_LINK': 'Marie, mymy'}),
+        ),
         client: client,
       );
       base = 'http://127.0.0.1:${server.http.port}/api';
@@ -152,6 +154,32 @@ void main() {
         await res.drain<void>();
         expect(res.headers.value('x-robots-tag'), 'noindex, nofollow');
       }
+    });
+
+    test('listed visitors are asked who sent the link, once', () async {
+      Future<Object?> ask(String who, [String? answer]) async {
+        final url = Uri.parse('$base/question');
+        final req = answer == null
+            ? await http.getUrl(url)
+            : await http.postUrl(url);
+        req.headers.set('x-cineseed-user', Uri.encodeComponent(who));
+        if (answer != null) {
+          req.headers.contentType = ContentType.json;
+          req.write(jsonEncode({'answer': answer}));
+        }
+        final res = await req.close();
+        return jsonDecode(await res.transform(utf8.decoder).join());
+      }
+
+      expect(await ask('Zoé'), {'question': null});
+      expect((await ask('marie') as Map)['question'], isNotNull);
+      expect(await ask('Zoé', 'x'), {'error': 'not asked'});
+      expect(await ask('marie', 'Ma cousine Léa'), {'ok': true});
+      expect(await ask('MARIE'), {'question': null});
+      final page = await (await get(
+        '$base/activity?token=secret',
+      )).transform(utf8.decoder).join();
+      expect(page, contains('<td>answered</td><td>Ma cousine Léa</td>'));
     });
 
     test('who watched and downloaded what, behind the admin token', () async {

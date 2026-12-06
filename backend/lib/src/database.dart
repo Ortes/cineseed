@@ -154,6 +154,12 @@ class CineseedDb {
     return true;
   }
 
+  /// Whether [who] (any case) has ever done [action].
+  bool hasDone(String who, String action) => _db.select(
+    'SELECT 1 FROM activity WHERE lower(who) = lower(?) AND action = ? LIMIT 1',
+    [who, action],
+  ).isNotEmpty;
+
   /// The [limit] latest actions, newest first.
   List<Map<String, String>> activity({int limit = 500}) => [
     for (final r in _db.select(

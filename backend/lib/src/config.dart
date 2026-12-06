@@ -65,6 +65,9 @@ class Config {
   // Unlocks /api/activity?token=… (who added, saved or watched what). Null:
   // the page doesn't exist.
   final String? adminToken;
+  // ASK_WHO_SENT_LINK: comma-separated visitor names (any case) asked once
+  // who gave them the site's link. Their answer lands in the activity log.
+  final Set<String> askWhoSentLink;
 
   const Config({
     required this.trackerApiKey,
@@ -96,6 +99,7 @@ class Config {
     required this.dataDir,
     required this.debug,
     this.adminToken,
+    this.askWhoSentLink = const {},
   });
 
   factory Config.fromEnv([Map<String, String>? environment]) {
@@ -168,6 +172,10 @@ class Config {
       adminToken: (env['ADMIN_TOKEN'] ?? '').isEmpty
           ? null
           : env['ADMIN_TOKEN'],
+      askWhoSentLink: {
+        for (final n in (env['ASK_WHO_SENT_LINK'] ?? '').split(','))
+          if (n.trim().isNotEmpty) n.trim().toLowerCase(),
+      },
     );
   }
 }

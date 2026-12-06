@@ -13,6 +13,7 @@ import 'api.dart';
 import 'config.dart';
 import 'database.dart';
 import 'media/torrent_media_resolver.dart';
+import 'question.dart';
 import 'rooms.dart';
 import 'storage/s3_offloader.dart';
 import 'storage/s3_signer.dart';
@@ -185,7 +186,9 @@ Future<CineseedServer> startServer(
     adminToken: config.adminToken,
     debug: config.debug,
   );
-  final root = Router()..mount('/api', api.router.call);
+  final root = Router();
+  addQuestionRoutes(root, db: db, askWho: config.askWhoSentLink);
+  root.mount('/api', api.router.call);
 
   // Static Flutter web build (prod). During local testing the frontend runs
   // separately, so this just 404s if there's no build.
