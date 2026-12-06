@@ -20,12 +20,8 @@
         }
     }
 
-    # Let the browser cache the app shell but always revalidate. Flutter keeps
-    # stable filenames across builds (main.dart.wasm etc.), and shelf_static
-    # sends Last-Modified (which changes on each deploy), so a conditional
-    # GET returns a cheap 304 instead of re-downloading the whole bundle.
-    @web not path /api/*
-    header @web Cache-Control "no-cache"
+    # Cache-Control comes from the backend (immutable for content-hashed
+    # files, no-cache for the rest): don't override it here.
 
     reverse_proxy localhost:8080
 }

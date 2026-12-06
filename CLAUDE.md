@@ -5,6 +5,9 @@ or from S3-compatible storage via presigned URLs when `S3_*` is set. Backend run
 container on a Linux server, managed by `docker compose`. CI builds the image and ships it via
 GHCR. The Flutter web build is baked into the image at `/app/public` and served by the backend
 itself.
+The web build uses `--wasm --web-content-hash`: the backend serves the hashed files
+(listed in `precache_manifest.json`) as `immutable` and everything else `no-cache`; Caddy
+leaves `Cache-Control` alone.
 
 ## Fixing bugs — ABSOLUTE, NON-NEGOTIABLE RULE
 

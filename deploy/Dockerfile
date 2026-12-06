@@ -46,7 +46,10 @@ COPY packages/ packages/
 # uses same-origin, which is what we want in prod (the Dart backend
 # serves both the API and the web build).
 ARG CINESEED_API_BASE=""
-RUN cd frontend && flutter build web --wasm --release \
+# --wasm: skwasm where the browser has WasmGC, dart2js + CanvasKit elsewhere
+# (the bootstrap picks). --web-content-hash: hashed file names, so the backend
+# can cache them as immutable (see _webCaching in server.dart).
+RUN cd frontend && flutter build web --wasm --web-content-hash --release \
     --dart-define=CINESEED_API_BASE="$CINESEED_API_BASE"
 
 # Docker names the arch amd64, Dart names it x64.

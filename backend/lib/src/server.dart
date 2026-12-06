@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:hls_remux/hls_remux.dart';
@@ -210,6 +211,11 @@ Future<CineseedServer> startServer(
     );
   }
 
+  final web = _webCaching(
+    _hashedFiles(config.publicDir),
+    Cascade().add(staticHandler).add(spaFallback).handler,
+  );
+
   final handler = const Pipeline()
       .addMiddleware(logRequests())
       // Private site: keep every page, API response and media file out of
@@ -229,9 +235,7 @@ Future<CineseedServer> startServer(
           },
         ),
       )
-      .addHandler(
-        Cascade().add(root.call).add(staticHandler).add(spaFallback).handler,
-      );
+      .addHandler(Cascade().add(root.call).add(web).handler);
 
   final server = await io.serve(handler, InternetAddress.anyIPv4, config.port);
 
@@ -246,3 +250,29 @@ Future<CineseedServer> startServer(
     await localFiles.stop();
   });
 }
+
+/// Paths (relative to [publicDir]) that `flutter build web --web-content-hash`
+/// put a content hash in, per its precache_manifest.json.
+Set<String> _hashedFiles(String publicDir) {
+  final manifest = File('$publicDir/precache_manifest.json');
+  if (!manifest.existsSync()) return const {};
+  final entries = (jsonDecode(manifest.readAsStringSync()) as Map)['entries'];
+  return {
+    for (final e in (entries as List).cast<Map<String, dynamic>>())
+      if (e['urlHashed'] == true) e['url'] as String,
+  };
+}
+
+/// Hashed files never change: cache them for a year. Everything else
+/// (index.html, flutter_bootstrap.js, the SPA fallback…) revalidates on every
+/// load, so a deploy reaches each visitor on their next page load.
+Handler _webCaching(Set<String> hashed, Handler inner) => (Request req) async {
+  final res = await inner(req);
+  return res.change(
+    headers: {
+      'cache-control': hashed.contains(req.url.path)
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache',
+    },
+  );
+};
