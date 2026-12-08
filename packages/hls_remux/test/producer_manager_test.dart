@@ -116,7 +116,8 @@ void main() {
   test('a producer nobody asks a segment from is reaped', () async {
     final pm = manager(idle: const Duration(milliseconds: 200));
     addTearDown(pm.killAll);
-    // The mock's init.mp4 is empty, so this returns null; the producer runs.
+    // The mock's init.mp4 is empty: this waits out segmentTimeout (3 s, past
+    // the idle delay) and returns null. The wait holds the producer.
     await pm.getInit(
       key: 'm:h:0:a',
       url: 'http://127.0.0.1/none',

@@ -134,7 +134,7 @@ class ProducerManager {
     _lastUse[key] = DateTime.now();
     final existing = _active[key];
     if (existing != null && existing.isAlive) {
-      final init = await existing.awaitInit();
+      final init = await _init(existing);
       if (init != null) return init;
     }
     final producer = await _withLock(key, () async {
@@ -157,7 +157,17 @@ class ProducerManager {
       }
       return p;
     });
-    return producer.awaitInit();
+    return _init(producer);
+  }
+
+  // Held like a segment request, so the idle timer can't reap it mid-wait.
+  Future<Uint8List?> _init(SegmentProducer p) async {
+    p.retain();
+    try {
+      return await p.awaitInit();
+    } finally {
+      p.release();
+    }
   }
 
   Future<SegmentRef?> _serve(SegmentProducer p, int i) async {
