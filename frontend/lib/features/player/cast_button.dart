@@ -6,6 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../core/visitor.dart';
 
 @JS('requestCastSession')
 external void _jsRequestCastSession();
@@ -60,7 +61,12 @@ class CastButton extends HookConsumerWidget {
     void onTap() {
       final url = ref
           .read(apiClientProvider)
-          .hlsMasterUrl(hash, fileIndex: fileIndex);
+          .hlsMasterUrl(
+            hash,
+            fileIndex: fileIndex,
+            // The Chromecast gets its own ffmpeg, apart from this browser's.
+            viewer: '${Visitor.id}-cast',
+          );
       if (connected.value) {
         try {
           _jsCastHls(url, title);

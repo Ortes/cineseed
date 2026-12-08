@@ -6,26 +6,40 @@ import 'log.dart';
 import 'segment_producer.dart';
 import 'segment_ref.dart';
 
-/// Owns continuous [SegmentProducer]s keyed by stream — `m:<hash>:<track>` for a
-/// muxed (video+audio) Jellyfin-style stream — and decides, per requested
+/// Owns continuous [SegmentProducer]s keyed by stream and viewer —
+/// `m:<hash>:<track>:<viewer>` for a muxed (video+audio) Jellyfin-style stream —
+/// and decides, per requested
 /// segment, whether to serve from the running producer, wait for it, or
 /// kill-and-restart at a new position (seek or audio-track switch). Key-agnostic:
 /// callers pass the ffmpeg `outputArgs`, boundaries and timescale, so it has no
 /// dependency on the session model.
+///
+/// One producer per viewer (a browser, or a whole watch-together room), never
+/// one per film: two viewers of the same film at different positions sharing
+/// one would kill and restart it on every request, so both only got 404s.
 class ProducerManager {
   final ProducerConfig config;
-  final int maxSessions; // distinct session hashes kept alive
+
+  /// Producers alive at once, across all films and viewers. Starting one more
+  /// kills the least recently used.
+  final int maxProducers;
 
   final Map<String, SegmentProducer> _active = {}; // key -> producer
   final Map<String, DateTime> _lastUse = {};
   final Map<String, Future<void>> _locks = {}; // per-key start/restart mutex
 
-  ProducerManager({required this.config, this.maxSessions = 3});
+  ProducerManager({required this.config, this.maxProducers = 3});
 
-  // 'v:<hash>' / 'a:<hash>:<track>' → '<hash>'
+  // 'm:<hash>:<track>[:<viewer>]' → '<hash>'
   static String _hashOf(String key) {
     final parts = key.split(':');
     return parts.length >= 2 ? parts[1] : key;
+  }
+
+  // 'm:<hash>:<track>[:<viewer>]' → '<hash>:<viewer>'
+  static String _viewerOf(String key) {
+    final parts = key.split(':');
+    return '${_hashOf(key)}:${parts.length >= 4 ? parts[3] : ''}';
   }
 
   /// Delete leftover per-track temp dirs from a previous (crashed) run. In debug
@@ -86,8 +100,8 @@ class ProducerManager {
         } else {
           Log.d('pm', '$key start for seg$i');
         }
-        await _enforceCap(_hashOf(key));
         await _killOtherTracks(key);
+        await _enforceCap(key);
         p = await SegmentProducer.start(
           label: key,
           url: url,
@@ -126,8 +140,9 @@ class ProducerManager {
     final producer = await _withLock(key, () async {
       var p = _active[key];
       if (p == null || !p.isAlive) {
-        await _enforceCap(_hashOf(key));
+        await p?.kill(); // dead at EOF: still holds its temp dir
         await _killOtherTracks(key);
+        await _enforceCap(key);
         p = await SegmentProducer.start(
           label: key,
           url: url,
@@ -175,15 +190,12 @@ class ProducerManager {
     await Future.wait(producers.map((p) => p.kill()));
   }
 
-  // Evict the least-recently-used OTHER session (all its producers) until the
-  // new session fits within maxSessions distinct hashes.
-  /// Kills producers for the same hash but a *different* track.
+  /// Kills the same viewer's producers for the same hash but a *different*
+  /// track.
   ///
-  /// A muxed producer carries video plus exactly one audio track, so only one
-  /// track per session is ever being watched — switching audio track starts a
-  /// producer for the new key and orphans the old one. Nothing else reclaims it:
-  /// [_enforceCap] groups by hash, and the orphan shares the hash it is told to
-  /// keep, so it survives every sweep.
+  /// A muxed producer carries video plus exactly one audio track, so a viewer
+  /// only ever watches one track — switching audio track starts a producer for
+  /// the new key and orphans the old one.
   ///
   /// Left alive it is not merely idle. It keeps racing ahead until it is
   /// [ProducerConfig.throttleAheadSegments] past a client that will never come
@@ -192,9 +204,9 @@ class ProducerManager {
   /// ffmpeg holds its proxy connections open, starving the upstream pool: reads
   /// for the *live* track then queue past `connectionTimeout` and seeks 404.
   Future<void> _killOtherTracks(String key) async {
-    final hash = _hashOf(key);
+    final viewer = _viewerOf(key);
     final stale = _active.keys
-        .where((k) => k != key && _hashOf(k) == hash)
+        .where((k) => k != key && _viewerOf(k) == viewer)
         .toList();
     for (final k in stale) {
       Log.d('pm', 'kill orphaned track $k (switched to $key)');
@@ -204,28 +216,30 @@ class ProducerManager {
     }
   }
 
-  Future<void> _enforceCap(String keepHash) async {
+  /// Makes room for [key]'s producer: forgets reaped producers (idle or
+  /// killed), then kills the least recently used others until fewer than
+  /// [maxProducers] remain.
+  Future<void> _enforceCap(String key) async {
+    final reaped = [
+      for (final e in _active.entries)
+        if (e.value.isReaped) e.key,
+    ];
+    for (final k in reaped) {
+      _active.remove(k);
+      _lastUse.remove(k);
+    }
     while (true) {
-      final hashes = _active.keys.map(_hashOf).toSet();
-      if (hashes.contains(keepHash) || hashes.length < maxSessions) break;
-      String? victim;
-      DateTime? oldest;
-      for (final h in hashes) {
-        var t = DateTime.fromMillisecondsSinceEpoch(0);
-        for (final e in _lastUse.entries) {
-          if (_hashOf(e.key) == h && e.value.isAfter(t)) t = e.value;
-        }
-        if (oldest == null || t.isBefore(oldest)) {
-          oldest = t;
-          victim = h;
-        }
-      }
-      if (victim == null) break;
-      Log.d(
-        'pm',
-        'evict LRU session $victim (cap=$maxSessions, keep=$keepHash)',
+      final others = _active.keys.where((k) => k != key).toList();
+      if (others.length < maxProducers) break;
+      others.sort(
+        (a, b) =>
+            (_lastUse[a] ?? DateTime(0)).compareTo(_lastUse[b] ?? DateTime(0)),
       );
-      await killSession(victim);
+      final victim = others.first;
+      Log.w('pm', 'evict $victim (cap=$maxProducers, for $key)');
+      final p = _active.remove(victim);
+      _lastUse.remove(victim);
+      if (p != null) await p.kill();
     }
   }
 

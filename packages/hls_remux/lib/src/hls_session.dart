@@ -209,7 +209,7 @@ class HlsSessionManager {
   /// still watching.
   final Duration idleTtl;
 
-  /// Cap on cached sessions. [maxSessions] bounded only [ProducerManager], so
+  /// Cap on cached sessions. [ProducerManager] has its own cap, so
   /// this map could grow one entry per distinct stream id between sweeps.
   final int maxSessions;
 

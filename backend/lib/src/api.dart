@@ -628,7 +628,8 @@ String _contentTypeFor(String name) {
     if (s == null) return notReadyForHls(id);
     await segments.videoInit(s); // populate codec string for the master CODECS
     final a = int.tryParse(req.url.queryParameters['a'] ?? '');
-    return _m3u8(HlsPlaylists.master(s, audioOrder: a));
+    final v = req.url.queryParameters['v'];
+    return _m3u8(HlsPlaylists.master(s, audioOrder: a, viewer: v));
   });
 
   // Audio-track list for the player's language menu. The muxed manifest has no
@@ -653,37 +654,38 @@ String _contentTypeFor(String name) {
   // Muxed media playlist + init + segments, per audio track `<t>` (= audio
   // order). Each segment carries video (copied) + that audio track (AAC),
   // interleaved by one continuous ffmpeg → A/V stays in sync by construction.
-  r.get('/hls/<id>/m/<t|[0-9]+>/index.m3u8', (
-    Request req,
-    String id,
-    String t,
-  ) async {
+  // Under `v/<viewer>/` (see [HlsPlaylists.master]) each viewer gets its own
+  // ffmpeg; the bare `m/` routes serve frontends from before that.
+  Future<Response> muxedMedia(String id) async {
     final s = await hls.get(id);
     if (s == null) return notReadyForHls(id);
     return _m3u8(HlsPlaylists.muxedMedia(s));
-  });
-  r.get('/hls/<id>/m/<t|[0-9]+>/init.mp4', (
-    Request req,
-    String id,
-    String t,
-  ) async {
+  }
+
+  Future<Response> muxedInit(String id, String t, String? viewer) async {
     final s = await hls.get(id);
     if (s == null) return notReadyForHls(id);
-    final bytes = await segments.muxedInit(s, int.parse(t));
+    final bytes = await segments.muxedInit(s, int.parse(t), viewer: viewer);
     if (bytes == null) {
       return unlessDownloading(id, Response.notFound('no init'));
     }
     return _mp4(bytes);
-  });
-  r.get('/hls/<id>/m/<t|[0-9]+>/<seg|[0-9]+>.m4s', (
-    Request req,
+  }
+
+  Future<Response> muxedSegment(
     String id,
     String t,
     String seg,
+    String? viewer,
   ) async {
     final s = await hls.get(id);
     if (s == null) return notReadyForHls(id);
-    final mux = await segments.muxedSegment(s, int.parse(t), int.parse(seg));
+    final mux = await segments.muxedSegment(
+      s,
+      int.parse(t),
+      int.parse(seg),
+      viewer: viewer,
+    );
     if (mux == null) {
       Log.d('req', 'm/$t/$seg.m4s → no segment (timeout/out-of-range)');
       return unlessDownloading(id, Response.notFound('no segment'));
@@ -700,7 +702,35 @@ String _contentTypeFor(String name) {
         'Cache-Control': 'public, max-age=3600',
       },
     );
-  });
+  }
+
+  const v = 'v/<v|${HlsPlaylists.viewerPattern}>';
+  r.get(
+    '/hls/<id>/m/<t|[0-9]+>/index.m3u8',
+    (Request req, String id, String t) => muxedMedia(id),
+  );
+  r.get(
+    '/hls/<id>/$v/m/<t|[0-9]+>/index.m3u8',
+    (Request req, String id, String v, String t) => muxedMedia(id),
+  );
+  r.get(
+    '/hls/<id>/m/<t|[0-9]+>/init.mp4',
+    (Request req, String id, String t) => muxedInit(id, t, null),
+  );
+  r.get(
+    '/hls/<id>/$v/m/<t|[0-9]+>/init.mp4',
+    (Request req, String id, String v, String t) => muxedInit(id, t, v),
+  );
+  r.get(
+    '/hls/<id>/m/<t|[0-9]+>/<seg|[0-9]+>.m4s',
+    (Request req, String id, String t, String seg) =>
+        muxedSegment(id, t, seg, null),
+  );
+  r.get(
+    '/hls/<id>/$v/m/<t|[0-9]+>/<seg|[0-9]+>.m4s',
+    (Request req, String id, String v, String t, String seg) =>
+        muxedSegment(id, t, seg, v),
+  );
 
   // Subtitle media playlist + per-segment WebVTT (windowed ffmpeg seek, cached).
   r.get('/hls/<id>/s/<t|[0-9]+>/index.m3u8', (

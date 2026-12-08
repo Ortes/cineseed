@@ -15,6 +15,7 @@ import '../../core/api_client.dart';
 import '../../core/debug_log.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/visitor.dart';
 import '../room/room_provider.dart';
 import '../room/room_sync.dart';
 import '../room/room_widgets.dart';
@@ -124,7 +125,13 @@ class PlayerScreen extends HookConsumerWidget {
             await Future<void>.delayed(const Duration(seconds: 2));
             if (cancelled) return;
           }
-          final url = api.hlsMasterUrl(hash, fileIndex: fileIndex);
+          // One backend ffmpeg per viewer: this browser, or the whole room.
+          final viewer = ref.read(roomProvider)?.roomId ?? Visitor.id;
+          final url = api.hlsMasterUrl(
+            hash,
+            fileIndex: fileIndex,
+            viewer: viewer,
+          );
           DebugLog.log('PLAYER', 'init HLS master $url');
           vc = VideoPlayerController.networkUrl(Uri.parse(url));
           await vc!.initialize();
@@ -197,6 +204,7 @@ class PlayerScreen extends HookConsumerWidget {
                 hash,
                 fileIndex: fileIndex,
                 audioOrder: order,
+                viewer: viewer,
               );
               DebugLog.log(
                 'ACTION',

@@ -52,7 +52,7 @@ class Config {
   final int hlsProxyMaxConcurrent; // concurrent proxy responses (excess queues)
   // Continuous video producer (Jellyfin-style live segmentation).
   final int hlsThrottleAhead; // pause ffmpeg when this many segments ahead
-  final int hlsMaxSessions; // concurrent live video producers
+  final int hlsMaxSessions; // live ffmpeg producers, all films and viewers
   final int hlsSessionIdleTtl; // seconds a session may idle before eviction
   final String?
   hlsProducerTemp; // temp root for produced segments (null => system temp)

@@ -6,6 +6,10 @@ import 'hls_session.dart';
 class HlsPlaylists {
   static const subGroup = 'sub';
 
+  /// What a viewer id may be (see [master]): a URL path segment.
+  static const viewerPattern = r'[A-Za-z0-9_-]{1,64}';
+  static final _viewer = RegExp('^$viewerPattern\$');
+
   /// Master playlist: ONE muxed (video+audio) variant + (text) subtitle
   /// renditions. Jellyfin-style — video and audio are interleaved in a single
   /// fMP4 stream, so there is no separate audio rendition group. The variant
@@ -13,7 +17,11 @@ class HlsPlaylists {
   /// the first), so Chrome gets sound without any track UI. Switching audio
   /// means reloading this master with a different `?a=<order>` so its variant
   /// points at `m/<order>/index.m3u8` (the frontend swaps the hls.js source).
-  static String master(HlsSession s, {int? audioOrder}) {
+  /// A [viewer] (`?v=`) puts the variant under `v/<viewer>/`, so that viewer's
+  /// segments come from its own ffmpeg (see [ProducerManager]). It has to be in
+  /// the path: hls.js resolves segment URLs against the playlist's and drops
+  /// its query.
+  static String master(HlsSession s, {int? audioOrder, String? viewer}) {
     final b = StringBuffer()
       ..writeln('#EXTM3U')
       ..writeln('#EXT-X-VERSION:7');
@@ -53,7 +61,10 @@ class HlsPlaylists {
     if (textSubs.isNotEmpty) streamInf.write(',SUBTITLES="$subGroup"');
     b
       ..writeln(streamInf.toString())
-      ..writeln('m/$selectedOrder/index.m3u8');
+      ..writeln(
+        '${viewer != null && _viewer.hasMatch(viewer) ? 'v/$viewer/' : ''}'
+        'm/$selectedOrder/index.m3u8',
+      );
     return b.toString();
   }
 

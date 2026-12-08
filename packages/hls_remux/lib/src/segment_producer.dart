@@ -131,6 +131,12 @@ class SegmentProducer {
 
   int get segmentCount => boundaries.length - 1;
   bool get isAlive => _state != _State.dead;
+
+  /// [kill] has run (or is running): the process is gone and the temp dir
+  /// deleted. Unlike ![isAlive], which an EOF exit also sets while the last
+  /// segments are still being served.
+  bool get isReaped => _reaped;
+  bool _reaped = false;
   int get highWater => _highWater;
   String get tempPath => _tempDir.path;
   File _segFile(int i) => File('${_tempDir.path}/$i.m4s');
@@ -174,6 +180,10 @@ class SegmentProducer {
       config: config,
     );
     await p._launch();
+    // Reaped after idleKillDelay unless a request comes in. A producer started
+    // for an init that no segment request ever follows would otherwise run to
+    // the throttle limit and sit SIGSTOPped forever.
+    p._armIdle();
     return p;
   }
 
@@ -537,10 +547,13 @@ class SegmentProducer {
 
   void release() {
     if (_refCount > 0) _refCount--;
-    if (_refCount == 0 && _state != _State.dead) {
-      _idleTimer?.cancel();
-      _idleTimer = Timer(config.idleKillDelay, () => unawaited(kill()));
-    }
+    // Also once dead: an EOF exit leaves the temp dir, only [kill] deletes it.
+    if (_refCount == 0) _armIdle();
+  }
+
+  void _armIdle() {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(config.idleKillDelay, () => unawaited(kill()));
   }
 
   /// Pause ffmpeg (SIGSTOP) when it has raced too far ahead of the client, and
@@ -589,7 +602,8 @@ class SegmentProducer {
   /// Graceful stop: ask ffmpeg to quit, give it a moment, then SIGKILL the
   /// process group, then delete the temp dir.
   Future<void> kill() async {
-    if (_state == _State.dead && _process == null) return;
+    if (_reaped) return;
+    _reaped = true;
     final proc = _process;
     final wasThrottled = _state == _State.throttled;
     _state = _State.dead;

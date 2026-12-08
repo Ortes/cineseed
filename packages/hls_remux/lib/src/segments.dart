@@ -17,10 +17,10 @@ import 'transcode_pool.dart';
 /// Generates HLS init/media segments on demand by driving ffmpeg against the
 /// session's presigned S3 URL.
 ///
-/// Jellyfin-style MUXED model: one continuous per-session ffmpeg run (see
+/// Jellyfin-style MUXED model: one continuous ffmpeg run per viewer (see
 /// [ProducerManager]/[SegmentProducer]) copies the video and transcodes the
 /// chosen audio track to AAC into a *single* fMP4 stream, keyed
-/// `m:<hash>:<track>`. Muxing both tracks in one process is what guarantees A/V
+/// `m:<hash>:<track>:<viewer>`. Muxing both tracks in one process is what guarantees A/V
 /// sync — the muxer interleaves them on one timeline — and running continuously
 /// preserves open-GOP RASL leading pictures (no per-segment seek drops them) so
 /// playback is gapless. Switching audio language restarts the producer at a new
@@ -84,13 +84,17 @@ class SegmentGenerator {
 
   /// Muxed init (video + the chosen audio [track]) served from the continuous
   /// producer's own `init.mp4`, so it matches the producer's segments exactly.
-  /// Keyed `m:<hash>:<track>`. Requires [videoInit] first for the video
+  /// Keyed per [viewer] (see [_key]). Requires [videoInit] first for the video
   /// timescale used by the producer's tfdt verification.
-  Future<Uint8List?> muxedInit(HlsSession s, int track) async {
+  Future<Uint8List?> muxedInit(
+    HlsSession s,
+    int track, {
+    String? viewer,
+  }) async {
     if (track < 0 || track >= s.probe.audio.length) return null;
     await videoInit(s);
     return producerManager.getInit(
-      key: 'm:${s.id}:$track',
+      key: _key(s, track, viewer),
       url: s.url,
       boundaries: s.producerBoundaries,
       timescale: s.videoTimescale ?? 90000,
@@ -103,7 +107,7 @@ class SegmentGenerator {
 
   /// Jellyfin-style muxed segment: one continuous ffmpeg copies the video and
   /// transcodes the chosen audio [track] to AAC into a single fMP4 stream, keyed
-  /// `m:<hash>:<track>`. Muxing both tracks in one process is what guarantees
+  /// `m:<hash>:<track>:<viewer>`. Muxing both tracks in one process is what guarantees
   /// A/V sync (the muxer interleaves them on one timeline); running continuously
   /// preserves open-GOP RASL leading pictures so playback is gapless. Switching
   /// audio language restarts the producer at a new track (a brief rebuffer).
@@ -118,14 +122,19 @@ class SegmentGenerator {
   /// another for the whole group, so peak heap scaled with segment size times
   /// concurrent requests, unbounded. Now only each part's `moof` header is in
   /// memory. The caller MUST consume or dispose the result exactly once.
-  Future<MuxedSegment?> muxedSegment(HlsSession s, int track, int i) async {
+  Future<MuxedSegment?> muxedSegment(
+    HlsSession s,
+    int track,
+    int i, {
+    String? viewer,
+  }) async {
     if (track < 0 || track >= s.probe.audio.length) return null;
     if (i < 0 || i + 1 >= s.groupStart.length) return null;
     await videoInit(s); // ensures videoTimescale is known for tfdt verify
     final parts = <SegmentRef>[];
     for (var k = s.groupStart[i]; k < s.groupStart[i + 1]; k++) {
       final ref = await producerManager.getSegment(
-        key: 'm:${s.id}:$track',
+        key: _key(s, track, viewer),
         url: s.url,
         boundaries: s.producerBoundaries,
         timescale: s.videoTimescale ?? 90000,
@@ -145,6 +154,12 @@ class SegmentGenerator {
     }
     return MuxedSegment(parts);
   }
+
+  /// Producer key: `m:<hash>:<track>:<viewer>`, so each viewer (a browser, or
+  /// a watch-together room) gets its own producer. No viewer (an old frontend)
+  /// shares one per track.
+  static String _key(HlsSession s, int track, String? viewer) =>
+      'm:${s.id}:$track${viewer == null ? '' : ':$viewer'}';
 
   /// ffmpeg map/codec args for a muxed (video copy + AAC audio) stream.
   List<String> _muxedArgs(HlsSession s, int track) {

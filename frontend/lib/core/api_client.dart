@@ -173,9 +173,16 @@ class ApiClient {
   /// Absolute URL of the live HLS master playlist for the in-app player.
   /// [audioOrder] selects which audio track the muxed variant embeds (the
   /// player reloads this URL with a new order to switch language).
-  String hlsMasterUrl(String hash, {int? fileIndex, int? audioOrder}) =>
-      '$baseUrl/api/hls/${streamId(hash, fileIndex)}/master.m3u8'
-      '${audioOrder != null ? '?a=$audioOrder' : ''}';
+  /// [viewer] gets this viewer its own ffmpeg on the backend: [Visitor.id], or
+  /// the room id when watching together (one stream for the whole room).
+  String hlsMasterUrl(
+    String hash, {
+    int? fileIndex,
+    int? audioOrder,
+    required String viewer,
+  }) => Uri.parse('$baseUrl/api/hls/${streamId(hash, fileIndex)}/master.m3u8')
+      .replace(queryParameters: {'a': ?audioOrder?.toString(), 'v': viewer})
+      .toString();
 
   /// Audio tracks for one file's HLS stream (for the player's language menu).
   Future<List<AudioTrackInfo>> audioTracks(

@@ -95,6 +95,9 @@ copy through `LocalRangeServer`, which only serves pieces Transmission has verif
 for the next one. It reopens the file per 4 MiB chunk, so the `.part` rename and the
 post-upload delete just work, and once the local copy is gone it 302s ffmpeg to the S3 proxy.
 While a file downloads, HLS routes answer 503 (hls.js retries 5xx, never 4xx).
+One ffmpeg producer per viewer (`v/<viewer>/` in the HLS paths: the browser's id, or the room
+id when watching together), capped at `HLS_MAX_SESSIONS` in all, least recently used killed
+first; a producer with no request for 60 s is killed and its temp dir deleted.
 
 Subtitle segments (`s/<t>/<i>.vtt`) are read straight from the MKV's blocks via its Cues
 index (`MkvSubtitles`): small direct reads, never ffmpeg, nothing stored. A short or empty

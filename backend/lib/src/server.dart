@@ -122,7 +122,7 @@ Future<CineseedServer> startServer(
       throttleAheadSegments: config.hlsThrottleAhead,
       debug: config.debug,
     ),
-    maxSessions: config.hlsMaxSessions,
+    maxProducers: config.hlsMaxSessions,
   );
   await producerManager
       .sweepStaleTempDirs(); // clean leftovers from a prior run

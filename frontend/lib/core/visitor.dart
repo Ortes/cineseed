@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -16,6 +18,22 @@ abstract final class Visitor {
   }
 
   static set name(String? v) => web.window.localStorage.setItem(_key, v ?? '');
+
+  /// A random id for this browser, made on first use. The backend runs one
+  /// ffmpeg per viewer, so people watching the same film don't share one.
+  static String get id {
+    const key = 'cineseed.viewer';
+    final storage = web.window.localStorage;
+    final v = storage.getItem(key);
+    if (v != null && v.isNotEmpty) return v;
+    final r = Random.secure();
+    final id = [
+      for (var i = 0; i < 8; i++)
+        r.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    storage.setItem(key, id);
+    return id;
+  }
 }
 
 /// Shows [child] once the visitor has given a name, and answered the question
