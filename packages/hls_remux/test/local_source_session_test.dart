@@ -59,6 +59,36 @@ void main() {
   tearDownAll(() => dir.delete(recursive: true));
 
   test(
+    'an MP4 is refused as not Matroska, an unknown id as no source',
+    () async {
+      final mp4 = '${dir.path}/film.mp4';
+      final r = await Process.run('ffmpeg', [
+        ...'-v error -y -i $mkv -c copy'.split(' '),
+        mp4,
+      ]);
+      if (r.exitCode != 0) fail('ffmpeg: ${r.stderr}');
+      final proxy = S3RangeProxy();
+      final files = LocalRangeServer();
+      await proxy.start();
+      await files.start();
+      addTearDown(() async {
+        await proxy.stop();
+        await files.stop();
+      });
+      final hls = HlsSessionManager(
+        resolver: _OneFile(mp4),
+        proxy: proxy,
+        localFiles: files,
+      );
+
+      expect(await hls.get('film'), isNull);
+      expect(hls.refusal('film'), HlsRefusal.notMatroska);
+      expect(await hls.get('other'), isNull);
+      expect(hls.refusal('other'), HlsRefusal.noSource);
+    },
+  );
+
+  test(
     'a FileMediaSource builds a session through the loopback server',
     () async {
       final proxy = S3RangeProxy();

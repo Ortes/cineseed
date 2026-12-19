@@ -5,6 +5,7 @@ import 'package:cineseed_shared/cineseed_shared.dart';
 import 'package:chewie/chewie.dart' hide CastButton;
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:video_player/video_player.dart';
@@ -21,6 +22,7 @@ import '../room/room_sync.dart';
 import '../room/room_widgets.dart';
 import '../search/format_helpers.dart';
 import 'cast_button.dart';
+import 'playback_error.dart';
 import 'watched_button.dart';
 
 class PlayerScreen extends HookConsumerWidget {
@@ -52,7 +54,7 @@ class PlayerScreen extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final video = useState<VideoPlayerController?>(null);
     final chewie = useState<ChewieController?>(null);
-    final error = useState<Object?>(null);
+    final error = useState<PlaybackError?>(null);
     final downloading = useState(false);
     final startProgress = useState<double?>(null);
     // Whether we're presenting fullscreen. Mirrors the Chewie controller's
@@ -163,18 +165,8 @@ class PlayerScreen extends HookConsumerWidget {
             subtitleStyle: const SubtitleStyle(
               textStyle: TextStyle(fontSize: 28.8),
             ),
-            errorBuilder: (context, errorMessage) => Padding(
-              padding: const EdgeInsets.all(24),
-              child: Center(
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    'Playback error\n\n$errorMessage',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                ),
-              ),
-            ),
+            errorBuilder: (context, errorMessage) =>
+                _ErrorView(PlaybackError.fromMessage(errorMessage)),
             onSubtitleTrackChanged: (track) {
               // playerId is the federated texture id the HLS plugin keys on —
               // the VideoPlayer widget relies on it too, despite its
@@ -272,11 +264,21 @@ class PlayerScreen extends HookConsumerWidget {
             DebugLog.log('PLAYER', 'setup cancelled (player reload)');
             return; // expected on reload — not a playback error
           }
-          if (!cancelled) error.value = e;
+          if (!cancelled) error.value = PlaybackError.from(e);
           DebugLog.log('PLAYER', 'setup error: $e');
         } catch (e) {
-          if (!cancelled) error.value = e;
           DebugLog.log('PLAYER', 'setup error: $e');
+          // hls.js keeps the playlist's response body to itself: ask the
+          // backend why it refused the file.
+          String? refusal;
+          if (e is PlatformException && '${e.message}'.contains('manifest')) {
+            refusal = await ref
+                .read(apiClientProvider)
+                .hlsRefusal(hash, fileIndex: fileIndex)
+                .catchError((Object _) => null);
+            DebugLog.log('PLAYER', 'HLS refusal: $refusal');
+          }
+          if (!cancelled) error.value = PlaybackError.from(e, refusal: refusal);
         }
       });
 
@@ -469,18 +471,7 @@ class PlayerScreen extends HookConsumerWidget {
           ),
         );
       }
-      if (error.value != null) {
-        return Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'Could not play this file.\n\n'
-            'The in-app player streams live HLS (HEVC video copied as-is, Dolby '
-            'audio transcoded to AAC for the browser). If this persists the file '
-            'may lack a seekable index.\n\n${error.value}',
-            textAlign: TextAlign.center,
-          ),
-        );
-      }
+      if (error.value != null) return _ErrorView(error.value!);
       if (chewie.value == null) return const CircularProgressIndicator();
       final ratio = video.value!.value.aspectRatio;
       final screen = MediaQuery.sizeOf(context);
@@ -532,6 +523,52 @@ class PlayerScreen extends HookConsumerWidget {
             ),
       backgroundColor: Colors.black,
       body: Center(child: body()),
+    );
+  }
+}
+
+/// A [PlaybackError]: what happened, what to do, then the raw detail.
+class _ErrorView extends StatelessWidget {
+  const _ErrorView(this.error);
+
+  final PlaybackError error;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                error.title,
+                textAlign: TextAlign.center,
+                style: theme.titleMedium?.copyWith(color: CineseedColors.cream),
+              ),
+              if (error.hint.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  error.hint,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: CineseedColors.cream),
+                ),
+              ],
+              const SizedBox(height: 16),
+              SelectableText(
+                error.detail,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: CineseedColors.creamMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

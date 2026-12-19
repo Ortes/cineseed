@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:cineseed_shared/cineseed_shared.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:web/web.dart' as web;
 
@@ -138,12 +139,16 @@ final torrentFilesProvider = StreamProvider.family<TorrentFiles, String>((
       final files = await api.torrentFiles(hash);
       yield files;
       if (files.percentDone >= 1.0 && files.files.every((f) => f.onS3)) return;
-    } catch (_) {
-      // Transient error — keep the last good value and retry.
+    } on DioException catch (e) {
+      // Unknown torrent: retrying won't change that.
+      if (e.response?.statusCode == 404) rethrow;
+      // Otherwise transient — keep the last good value and retry.
     }
     await Future<void>.delayed(const Duration(seconds: 2));
   }
-});
+  // The loop above already retries what is transient; what escapes it is
+  // final, so show it rather than spin through Riverpod's own retries.
+}, retry: (_, _) => null);
 
 /// TMDB metadata by media type + id. Keyed by a `(type, id)` record because
 /// TMDB's movie and TV id spaces are independent — the same integer is a

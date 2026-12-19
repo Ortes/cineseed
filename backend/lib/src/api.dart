@@ -426,8 +426,11 @@ String _contentTypeFor(String name) {
     return downloading ? _json({'error': 'still downloading'}, 503) : otherwise;
   }
 
-  Future<Response> notReadyForHls(String id) =>
-      unlessDownloading(id, _json({'error': 'not ready for HLS'}, 409));
+  // `reason` is a [HlsRefusal] code: the player explains it to the user.
+  Future<Response> notReadyForHls(String id) => unlessDownloading(
+    id,
+    _json({'error': 'not ready for HLS', 'reason': hls.refusal(id)?.code}, 409),
+  );
 
   // Watch together: a room is a shared playback state for one stream id
   // (see [RoomService]). Create one, then every member connects to its socket.

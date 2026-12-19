@@ -1,4 +1,5 @@
 import 'package:cineseed_shared/cineseed_shared.dart';
+import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -40,7 +41,9 @@ class WatchScreen extends ConsumerWidget {
       error: (e, _) => _Shell(
         title: 'Watch',
         child: Text(
-          'Could not read this torrent\'s files.\n\n$e',
+          e is DioException && e.response?.statusCode == 404
+              ? 'This torrent isn\'t on the server any more.'
+              : 'Could not read this torrent\'s files.\n\n$e',
           textAlign: TextAlign.center,
         ),
       ),

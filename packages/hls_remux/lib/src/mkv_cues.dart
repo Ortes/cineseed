@@ -96,6 +96,18 @@ class MkvCues {
     }
   }
 
+  /// Whether [url] starts with a Matroska (EBML) header — tells a file that
+  /// isn't an MKV at all from an MKV whose Cues [fetch] couldn't use.
+  static Future<bool> isMatroska(String url) async {
+    final c = http.Client();
+    try {
+      final head = await httpRangeReader(url, c)(0, 16);
+      return _readElementHeader(head, 0)?.id == _idEbmlHeader;
+    } finally {
+      c.close();
+    }
+  }
+
   /// The Cues element's byte range `[start, end)`, found the way [fetch] finds
   /// it (SeekHead pointers). [read] may return fewer bytes than asked — only
   /// what is downloaded so far; null when that isn't enough to locate the Cues,

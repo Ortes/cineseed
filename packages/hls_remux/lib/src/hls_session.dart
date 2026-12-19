@@ -187,8 +187,31 @@ class HlsSession {
   }
 }
 
-/// Builds + caches [HlsSession]s. Returns null when an id isn't HLS-eligible
-/// (the resolver has no source for it, no cues, probe failed).
+/// Why [HlsSessionManager.get] returned null for a stream id.
+enum HlsRefusal {
+  /// The resolver has no source for the id.
+  noSource('no_source'),
+
+  /// ffprobe couldn't read the file.
+  unreadable('unreadable'),
+
+  /// The file has no video stream.
+  noVideo('no_video'),
+
+  /// Not a Matroska file: segments are cut on the MKV's Cues index.
+  notMatroska('not_matroska'),
+
+  /// A Matroska file without a usable Cues index.
+  noIndex('no_index');
+
+  const HlsRefusal(this.code);
+
+  /// Wire name, sent to the client.
+  final String code;
+}
+
+/// Builds + caches [HlsSession]s. Returns null when an id isn't HLS-eligible;
+/// [refusal] then says why.
 class HlsSessionManager {
   final MediaSourceResolver resolver;
 
@@ -224,6 +247,7 @@ class HlsSessionManager {
 
   final _cache = <String, HlsSession>{};
   final Map<String, Future<HlsSession?>> _building = {};
+  final _refusals = <String, HlsRefusal>{};
   Timer? _sweepTimer;
 
   HlsSessionManager({
@@ -251,6 +275,9 @@ class HlsSessionManager {
   }
 
   HlsSession? peek(String id) => _cache[id];
+
+  /// Why the last [get] for [id] returned null; null if it didn't.
+  HlsRefusal? refusal(String id) => _refusals[id];
 
   Future<HlsSession?> get(String id) async {
     _evictExpired();
@@ -294,9 +321,15 @@ class HlsSessionManager {
     }
   }
 
+  HlsSession? _refuse(String id, HlsRefusal why) {
+    _refusals[id] = why;
+    Log.d('hls', '$id not HLS-eligible: ${why.code}');
+    return null;
+  }
+
   Future<HlsSession?> _build(String id) async {
     final source = await resolver.resolve(id);
-    if (source == null) return null;
+    if (source == null) return _refuse(id, HlsRefusal.noSource);
 
     // Every read (probe, Cues, and later ffmpeg) goes through a loopback URL:
     // the caching range proxy for remote sources, the file server for local
@@ -325,9 +358,17 @@ class HlsSessionManager {
     final probeF = MediaProbe.run(url, ffprobe: ffprobeBin);
     final cuesF = MkvCues.fetch(url);
     final probe = await probeF;
-    if (probe == null || probe.video == null) return null;
     final cues = await cuesF;
-    if (cues == null) return null; // no usable index → ineligible
+    if (probe == null) return _refuse(id, HlsRefusal.unreadable);
+    if (probe.video == null) return _refuse(id, HlsRefusal.noVideo);
+    if (cues == null) {
+      return _refuse(
+        id,
+        await MkvCues.isMatroska(url)
+            ? HlsRefusal.noIndex
+            : HlsRefusal.notMatroska,
+      );
+    }
 
     final duration =
         cues.durationSeconds ?? probe.duration ?? cues.keyframeTimes.last;
@@ -357,6 +398,7 @@ class HlsSessionManager {
       },
     );
     _cache[id] = session;
+    _refusals.remove(id);
     _enforceCap();
     Log.d(
       'hls',

@@ -184,6 +184,20 @@ class ApiClient {
       .replace(queryParameters: {'a': ?audioOrder?.toString(), 'v': viewer})
       .toString();
 
+  /// Why the backend refuses to stream this file over HLS (its 409 `reason`),
+  /// or null if it doesn't say. Asked after the player failed to load the
+  /// master playlist: hls.js doesn't pass the response body on.
+  Future<String?> hlsRefusal(String hash, {int? fileIndex}) async {
+    final res = await _dio.get(
+      '/api/hls/${streamId(hash, fileIndex)}/master.m3u8',
+      options: Options(validateStatus: (_) => true),
+    );
+    final data = res.data;
+    return res.statusCode == 409 && data is Map
+        ? data['reason'] as String?
+        : null;
+  }
+
   /// Audio tracks for one file's HLS stream (for the player's language menu).
   Future<List<AudioTrackInfo>> audioTracks(
     String hash, {
