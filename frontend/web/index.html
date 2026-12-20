@@ -33,6 +33,113 @@
   <title>cineseed</title>
   <link rel="manifest" href="manifest.json">
 
+  <!-- Loader shown until Flutter paints its first frame: the logo redrawn as
+       SVG (in the icon's own coordinates, reel centre at 0,0) — the reel
+       unspools its film, the sprout grows and sways. -->
+  <style>
+    html, body { margin: 0; background: #1a0b2e; }
+    #loader {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #24134a 0%, #4a1a54 50%, #8e1d59 100%);
+      transition: opacity .45s ease;
+    }
+    #loader.done { opacity: 0; pointer-events: none; }
+    #loader svg { width: clamp(110px, 30vw, 160px); overflow: visible; }
+    #loader .line { fill: none; stroke: #f5e8d0; }
+    #loader .glow { fill: url(#loader-glow); animation: loader-breathe 2.4s ease-in-out infinite alternate; }
+    #loader .reel { animation: loader-pop .6s cubic-bezier(.2, .8, .3, 1.15) both; }
+    /* Counter-clockwise: the bottom of the reel moves right, feeding the film. */
+    #loader .spin { animation: loader-spin 3s linear infinite; }
+    #loader .tail { animation: loader-unroll .5s ease-out .25s both; }
+    #loader .stem { stroke-dasharray: 1; animation: loader-draw .3s ease-out .35s both; }
+    #loader .grow { animation: loader-grow .75s cubic-bezier(.34, 1.56, .64, 1) .5s both; }
+    #loader .grow.r { animation-delay: .62s; }
+    #loader .sway { animation: loader-sway 2.6s ease-in-out infinite alternate; }
+    #loader .sway.r { animation-duration: 3.1s; animation-direction: alternate-reverse; }
+    #loader .word {
+      margin-top: 28px; color: #f5e8d0;
+      font: 600 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      letter-spacing: .4em; text-indent: .4em; /* keeps the spaced word centred */
+      animation: loader-rise .6s ease-out .9s both;
+    }
+    @keyframes loader-spin { to { transform: rotate(-360deg); } }
+    @keyframes loader-pop { from { opacity: 0; transform: scale(.6); } }
+    @keyframes loader-unroll { from { transform: scaleX(0); } }
+    @keyframes loader-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+    @keyframes loader-grow { from { transform: scale(0); } }
+    @keyframes loader-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+    @keyframes loader-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: .85; } }
+    @keyframes loader-breathe { from { opacity: .5; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      #loader *, #loader .word { animation: none !important; }
+      #loader .word { opacity: .85; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loader" role="progressbar" aria-label="Loading cineseed">
+    <svg viewBox="-190 -300 380 490" fill="#f5e8d0" aria-hidden="true">
+      <defs>
+        <radialGradient id="loader-glow">
+          <stop offset="0" stop-color="#f5e8d0" stop-opacity=".16"/>
+          <stop offset="1" stop-color="#f5e8d0" stop-opacity="0"/>
+        </radialGradient>
+        <mask id="loader-hub" maskUnits="userSpaceOnUse" x="-70" y="-70" width="140" height="140">
+          <circle r="62" fill="#fff"/>
+          <g fill="#000">
+            <circle r="14"/>
+            <circle cx="42" r="9.5"/><circle cx="-42" r="9.5"/>
+            <circle cx="21" cy="36.4" r="9.5"/><circle cx="-21" cy="36.4" r="9.5"/>
+            <circle cx="21" cy="-36.4" r="9.5"/><circle cx="-21" cy="-36.4" r="9.5"/>
+          </g>
+        </mask>
+        <!-- A leaf along +x from its base at 0,0; the midrib is cut out. -->
+        <mask id="loader-midrib" maskUnits="userSpaceOnUse" x="-20" y="-90" width="180" height="130">
+          <rect x="-20" y="-90" width="180" height="130" fill="#fff"/>
+          <path d="M4 0 Q58 -12 108 -36" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+        </mask>
+        <path id="loader-leaf" d="M0 0 C16 -68 96 -86 132 0 C96 32 34 34 0 0 Z" mask="url(#loader-midrib)"/>
+        <path id="loader-spoke" d="M55 -8 L157 -13 L157 13 L55 8 Z"/>
+      </defs>
+
+      <circle class="glow" r="280"/>
+
+      <g class="tail"><rect y="163" width="178" height="12"/></g>
+
+      <g class="reel"><g class="spin">
+        <circle class="line" r="165" stroke-width="20"/>
+        <circle class="line" r="138" stroke-width="6"/>
+        <use href="#loader-spoke" transform="rotate(22.5)"/>
+        <use href="#loader-spoke" transform="rotate(67.5)"/>
+        <use href="#loader-spoke" transform="rotate(112.5)"/>
+        <use href="#loader-spoke" transform="rotate(157.5)"/>
+        <use href="#loader-spoke" transform="rotate(202.5)"/>
+        <use href="#loader-spoke" transform="rotate(247.5)"/>
+        <use href="#loader-spoke" transform="rotate(292.5)"/>
+        <use href="#loader-spoke" transform="rotate(337.5)"/>
+        <circle r="62" mask="url(#loader-hub)"/>
+      </g></g>
+
+      <path class="line stem" pathLength="1" stroke-width="8" stroke-linecap="round" d="M-4 -166 C-4 -178 -7 -184 -12 -189"/>
+      <path class="line stem" pathLength="1" stroke-width="8" stroke-linecap="round" d="M4 -166 C4 -180 8 -187 12 -192"/>
+      <g transform="translate(-12 -189) rotate(-146)">
+        <g class="sway"><g class="grow"><use href="#loader-leaf"/></g></g>
+      </g>
+      <g transform="translate(12 -192) rotate(-39) scale(1.08)">
+        <g class="sway r"><g class="grow r"><use href="#loader-leaf"/></g></g>
+      </g>
+    </svg>
+    <div class="word">cineseed</div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var loader = document.getElementById('loader');
+      loader.classList.add('done');
+      setTimeout(function () { loader.remove(); }, 500);
+    }, { once: true });
+  </script>
+
   <!-- hls.js: enables HLS (.m3u8) playback via video_player_web_hls on
        browsers without native HLS (Chrome/Firefox). Vendored locally. -->
   <script src="hls.min.js"></script>
@@ -85,8 +192,7 @@
     };
   </script>
   <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
-</head>
-<body>
+
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
