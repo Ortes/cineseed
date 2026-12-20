@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../../core/logo_loader.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../search/format_helpers.dart';
@@ -36,8 +37,7 @@ class WatchScreen extends ConsumerWidget {
     final files = ref.watch(torrentFilesProvider(hash));
 
     return files.when(
-      loading: () =>
-          const _Shell(title: 'Watch', child: CircularProgressIndicator()),
+      loading: () => const _Shell(title: 'Watch', child: LogoLoader()),
       error: (e, _) => _Shell(
         title: 'Watch',
         child: Text(

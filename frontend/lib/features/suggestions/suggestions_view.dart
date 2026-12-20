@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../core/logo_loader.dart';
 import '../../core/providers.dart';
 import '../search/search_screen.dart';
 
@@ -35,7 +36,7 @@ class SuggestionsView extends HookConsumerWidget {
     return ref
         .watch(suggestionsProvider)
         .when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: LogoLoader()),
           error: (e, _) => Center(child: Text('Error: $e')),
           data: (_) => CustomScrollView(
             slivers: [

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import '../../core/logo_loader.dart';
 import '../../core/providers.dart';
 import 'release_row.dart';
 import 'tracker_error_view.dart';
@@ -50,7 +51,7 @@ class SearchView extends HookConsumerWidget {
         const SizedBox(height: 8),
         Expanded(
           child: results.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const Center(child: LogoLoader()),
             error: (e, _) => e is TrackerError
                 ? TrackerErrorView(error: e)
                 : Center(child: Text('Error: $e')),

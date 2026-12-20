@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:web/web.dart' as web;
 
+import '../../core/logo_loader.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../player/stream_actions.dart';
@@ -200,11 +201,7 @@ class RoomWaitingBanner extends HookWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              const LogoLoader(size: 18),
               const SizedBox(width: 10),
               Text(text, style: const TextStyle(color: Colors.white)),
             ],

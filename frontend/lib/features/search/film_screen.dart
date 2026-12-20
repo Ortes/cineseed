@@ -4,6 +4,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../core/logo_loader.dart';
 import '../../core/providers.dart';
 import 'format_helpers.dart';
 import 'release_row.dart';
@@ -86,7 +87,7 @@ class FilmScreen extends HookConsumerWidget {
       body: releases.isEmpty
           ? Center(
               child: fetched.isLoading
-                  ? const CircularProgressIndicator()
+                  ? const LogoLoader()
                   : Text(
                       fetched.hasError
                           ? 'Could not load the releases: ${fetched.error}'

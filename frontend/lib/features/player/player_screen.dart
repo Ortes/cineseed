@@ -14,6 +14,7 @@ import 'package:web/web.dart' as web;
 
 import '../../core/api_client.dart';
 import '../../core/debug_log.dart';
+import '../../core/logo_loader.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/visitor.dart';
@@ -165,6 +166,7 @@ class PlayerScreen extends HookConsumerWidget {
             subtitleStyle: const SubtitleStyle(
               textStyle: TextStyle(fontSize: 28.8),
             ),
+            bufferingBuilder: (_) => const Center(child: LogoLoader()),
             errorBuilder: (context, errorMessage) =>
                 _ErrorView(PlaybackError.fromMessage(errorMessage)),
             onSubtitleTrackChanged: (track) {
@@ -472,7 +474,7 @@ class PlayerScreen extends HookConsumerWidget {
         );
       }
       if (error.value != null) return _ErrorView(error.value!);
-      if (chewie.value == null) return const CircularProgressIndicator();
+      if (chewie.value == null) return const LogoLoader();
       final ratio = video.value!.value.aspectRatio;
       final screen = MediaQuery.sizeOf(context);
       final player = AspectRatio(

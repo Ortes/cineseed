@@ -4,6 +4,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../core/logo_loader.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../player/cast_button.dart';
@@ -95,7 +96,7 @@ class _LibraryTab extends HookConsumerWidget {
         ),
         Expanded(
           child: library.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const Center(child: LogoLoader()),
             error: (e, _) => Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -292,11 +293,7 @@ class _ReloadButton extends HookConsumerWidget {
         textStyle: const TextStyle(fontSize: 12),
       ),
       icon: busy.value
-          ? const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
+          ? const LogoLoader(size: 18)
           : const Icon(Icons.refresh_rounded, size: 16),
       label: Text(label),
       onPressed: busy.value
